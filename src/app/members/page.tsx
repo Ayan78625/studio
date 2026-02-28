@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, useMemo } from "react";
@@ -46,7 +47,7 @@ import { useToast } from "@/hooks/use-toast";
 import { MEMBERSHIP_PLANS, calculateEndDate, getStatus } from "@/lib/membership-utils";
 import { format, parseISO } from "date-fns";
 import { RenewalReminderDialog } from "@/components/renewal-reminder-dialog";
-import { useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, useUser } from "@/firebase";
+import { useFirestore, useCollection, useMemoFirebase, setDocumentNonBlocking, deleteDocumentNonBlocking, useUser } from "@/firebase";
 import { collection, doc } from "firebase/firestore";
 
 export default function MembersPage() {
@@ -120,7 +121,12 @@ export default function MembersPage() {
     const endDate = calculateEndDate(startDate, planMonths);
     const status = getStatus(endDate);
 
+    // Generate a new document reference to get a unique ID
+    const membersCol = collection(firestore, 'members');
+    const newMemberRef = doc(membersCol);
+
     const memberData = {
+      id: newMemberRef.id, // CRITICAL: Must match the document ID for security rules
       fullName: newMember.name,
       phoneNumber: newMember.phone,
       membershipPlanId: newMember.plan,
@@ -132,8 +138,8 @@ export default function MembersPage() {
       updatedAt: new Date().toISOString()
     };
 
-    const membersCol = collection(firestore, 'members');
-    addDocumentNonBlocking(membersCol, memberData);
+    // Use setDocumentNonBlocking with the pre-generated ID
+    setDocumentNonBlocking(newMemberRef, memberData, { merge: true });
 
     setIsAddOpen(false);
     toast({
