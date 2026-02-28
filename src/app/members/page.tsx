@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useMemo } from "react";
@@ -19,7 +18,8 @@ import {
   AlertCircle,
   Sparkles,
   UserX,
-  Loader2
+  Loader2,
+  Users
 } from "lucide-react";
 import { 
   DropdownMenu, 
@@ -46,18 +46,23 @@ import { useToast } from "@/hooks/use-toast";
 import { MEMBERSHIP_PLANS, calculateEndDate, getStatus } from "@/lib/membership-utils";
 import { format, parseISO } from "date-fns";
 import { RenewalReminderDialog } from "@/components/renewal-reminder-dialog";
-import { useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking } from "@/firebase";
+import { useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, deleteDocumentNonBlocking, useUser } from "@/firebase";
 import { collection, doc } from "firebase/firestore";
 
 export default function MembersPage() {
   const { toast } = useToast();
   const firestore = useFirestore();
+  const { user } = useUser();
   const [search, setSearch] = useState("");
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [isReminderOpen, setIsReminderOpen] = useState(false);
   const [selectedMember, setSelectedMember] = useState<any>(null);
 
-  const membersQuery = useMemoFirebase(() => collection(firestore, 'members'), [firestore]);
+  const membersQuery = useMemoFirebase(() => {
+    if (!firestore || !user) return null;
+    return collection(firestore, 'members');
+  }, [firestore, user]);
+
   const { data: members, isLoading } = useCollection(membersQuery);
 
   // Form state

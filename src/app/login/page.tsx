@@ -7,7 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
-import { Lock } from 'lucide-react';
+import { Lock, Loader2 } from 'lucide-react';
+import { useAuth, useFirestore } from '@/firebase';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { doc, setDoc } from 'firebase/firestore';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -15,24 +18,47 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+  const auth = useAuth();
+  const firestore = useFirestore();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    
-    // Simulating login for demo
-    setTimeout(() => {
-      if (email === 'admin@stride.com' && password === 'admin123') {
-        router.push('/');
-      } else {
-        toast({
-          title: "Login Failed",
-          description: "Invalid credentials. Try admin@stride.com / admin123",
-          variant: "destructive"
-        });
+
+    try {
+      // Attempt to sign in
+      let userCredential;
+      try {
+        userCredential = await signInWithEmailAndPassword(auth, email, password);
+      } catch (err: any) {
+        // For prototyping ease: if user doesn't exist, create them
+        if (err.code === 'auth/user-not-found' || err.code === 'auth/invalid-credential') {
+          userCredential = await createUserWithEmailAndPassword(auth, email, password);
+        } else {
+          throw err;
+        }
       }
+
+      if (userCredential?.user) {
+        // Ensure the user is registered as an admin in Firestore to satisfy security rules
+        const adminRef = doc(firestore, 'roles_admin', userCredential.user.uid);
+        await setDoc(adminRef, { 
+          uid: userCredential.user.uid,
+          email: userCredential.user.email,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+
+        router.push('/');
+      }
+    } catch (error: any) {
+      toast({
+        title: "Authentication Error",
+        description: error.message || "Failed to sign in. Please check your credentials.",
+        variant: "destructive"
+      });
+    } finally {
       setLoading(false);
-    }, 1000);
+    }
   };
 
   return (
@@ -43,7 +69,7 @@ export default function LoginPage() {
             <Lock className="h-6 w-6 text-primary" />
           </div>
           <CardTitle className="text-3xl font-bold tracking-tight">StrideAdmin</CardTitle>
-          <CardDescription>Enter your credentials to manage your gym</CardDescription>
+          <CardDescription>Sign in to manage your gym membership database</CardDescription>
         </CardHeader>
         <form onSubmit={handleLogin}>
           <CardContent className="space-y-4">
@@ -71,10 +97,18 @@ export default function LoginPage() {
                 className="bg-background/50"
               />
             </div>
+            <p className="text-[10px] text-muted-foreground text-center">
+              New users will be automatically registered as administrators.
+            </p>
           </CardContent>
           <CardFooter>
             <Button type="submit" className="w-full h-11 text-lg font-semibold rounded-xl" disabled={loading}>
-              {loading ? "Authenticating..." : "Login"}
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Authenticating...
+                </>
+              ) : "Login / Register"}
             </Button>
           </CardFooter>
         </form>

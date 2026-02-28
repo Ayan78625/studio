@@ -1,4 +1,3 @@
-
 "use client"
 
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -8,15 +7,20 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
-import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from "@/firebase";
+import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking, useUser } from "@/firebase";
 import { collection, doc } from "firebase/firestore";
 import { isAfter, isBefore, startOfToday, isSameMonth, parseISO, addDays } from "date-fns";
 
 export default function Dashboard() {
   const { toast } = useToast();
   const firestore = useFirestore();
+  const { user } = useUser();
 
-  const membersQuery = useMemoFirebase(() => collection(firestore, 'members'), [firestore]);
+  const membersQuery = useMemoFirebase(() => {
+    if (!firestore || !user) return null;
+    return collection(firestore, 'members');
+  }, [firestore, user]);
+  
   const { data: members, isLoading } = useCollection(membersQuery);
 
   const metrics = useMemo(() => {

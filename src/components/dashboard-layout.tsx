@@ -1,13 +1,37 @@
 "use client"
 
+import { useEffect } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import { BottomNav } from "./bottom-nav";
-import { SidebarProvider, Sidebar, SidebarContent, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarTrigger } from "./ui/sidebar";
-import { LayoutDashboard, Users, BarChart3, Settings, LogOut } from "lucide-react";
+import { LayoutDashboard, Users, BarChart3, LogOut, Loader2 } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useUser, useAuth } from "@/firebase";
+import { signOut } from "firebase/auth";
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push('/login');
+  };
+
+  if (isUserLoading || !user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -30,10 +54,13 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </Link>
         </nav>
         <div className="p-4 border-t">
-          <Link href="/login" className="flex items-center space-x-3 p-3 rounded-lg hover:bg-destructive/10 hover:text-destructive transition-all">
+          <button 
+            onClick={handleLogout}
+            className="flex w-full items-center space-x-3 p-3 rounded-lg hover:bg-destructive/10 hover:text-destructive transition-all"
+          >
             <LogOut className="h-5 w-5" />
             <span>Logout</span>
-          </Link>
+          </button>
         </div>
       </aside>
 
