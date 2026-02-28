@@ -1,3 +1,4 @@
+
 "use client"
 
 import { DashboardLayout } from "@/components/dashboard-layout";
@@ -6,6 +7,7 @@ import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, Cell } from 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Calendar, DollarSign, TrendingUp, UserX } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 const REVENUE_DATA = [
   { month: "Jan", total: 4200 },
@@ -24,6 +26,15 @@ const EXPIRING_SOON = [
 ];
 
 export default function ReportsPage() {
+  const { toast } = useToast();
+
+  const handleNotify = (name: string) => {
+    toast({
+      title: "Notification Sent",
+      description: `A renewal notice has been sent to ${name}.`,
+    });
+  };
+
   return (
     <DashboardLayout>
       <div className="flex flex-col space-y-6">
@@ -142,7 +153,12 @@ export default function ReportsPage() {
                         </Badge>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Badge className="cursor-pointer hover:bg-primary">Notify</Badge>
+                        <Badge 
+                          className="cursor-pointer hover:bg-primary transition-colors"
+                          onClick={() => handleNotify(member.name)}
+                        >
+                          Notify
+                        </Badge>
                       </TableCell>
                     </TableRow>
                   ))}

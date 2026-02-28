@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, useMemo, useEffect } from "react";
@@ -16,7 +17,8 @@ import {
   Calendar, 
   ShieldCheck,
   AlertCircle,
-  Sparkles
+  Sparkles,
+  UserX
 } from "lucide-react";
 import { 
   DropdownMenu, 
@@ -41,7 +43,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { MEMBERSHIP_PLANS, calculateEndDate, getStatus } from "@/lib/membership-utils";
-import { format, addDays } from "date-fns";
+import { format } from "date-fns";
 import { RenewalReminderDialog } from "@/components/renewal-reminder-dialog";
 
 // Mock data
@@ -76,6 +78,30 @@ export default function MembersPage() {
     );
   }, [members, search]);
 
+  const handleDelete = (id: string) => {
+    setMembers(prev => prev.filter(m => m.id !== id));
+    toast({
+      title: "Deleted",
+      description: "Member removed from database.",
+    });
+  };
+
+  const clearExpiredMembers = () => {
+    const expiredCount = members.filter(m => m.status === 'Expired').length;
+    if (expiredCount === 0) {
+      toast({
+        title: "No expired members",
+        description: "All members currently have active plans.",
+      });
+      return;
+    }
+    setMembers(prev => prev.filter(m => m.status !== 'Expired'));
+    toast({
+      title: "Clean Up Complete",
+      description: `Removed ${expiredCount} expired member accounts.`,
+    });
+  };
+
   const handleAddMember = (e: React.FormEvent) => {
     e.preventDefault();
     const planMonths = parseInt(newMember.plan);
@@ -102,14 +128,6 @@ export default function MembersPage() {
     setNewMember({ name: '', phone: '', plan: '1', fees: '', startDate: format(new Date(), 'yyyy-MM-dd') });
   };
 
-  const handleDelete = (id: string) => {
-    setMembers(members.filter(m => m.id !== id));
-    toast({
-      title: "Deleted",
-      description: "Member removed from database.",
-    });
-  };
-
   const openReminder = (member: any) => {
     setSelectedMember({
       name: member.name,
@@ -124,17 +142,24 @@ export default function MembersPage() {
     <DashboardLayout>
       <div className="flex flex-col space-y-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <h2 className="text-3xl font-bold tracking-tight">Members</h2>
+          <div className="flex flex-col gap-1">
+            <h2 className="text-3xl font-bold tracking-tight">Members</h2>
+            <p className="text-sm text-muted-foreground">{members.length} total members registered</p>
+          </div>
           <div className="flex items-center gap-2">
             <div className="relative flex-1 md:w-64">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input 
-                placeholder="Search by name or phone..." 
+                placeholder="Search members..." 
                 className="pl-9 h-11 bg-card/60"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
+            <Button variant="outline" size="lg" className="h-11 px-4 rounded-xl border-white/10 hover:bg-destructive/10 hover:text-destructive hidden sm:flex" onClick={clearExpiredMembers}>
+              <UserX className="mr-2 h-4 w-4" />
+              Clear Expired
+            </Button>
             <Button size="lg" className="h-11 px-6 rounded-xl shadow-lg" onClick={() => setIsAddOpen(true)}>
               <Plus className="mr-2 h-5 w-5" />
               Add
@@ -174,12 +199,12 @@ export default function MembersPage() {
                         </DropdownMenuItem>
                         <DropdownMenuItem 
                           className="cursor-pointer text-destructive focus:text-destructive"
-                          onClick={() => handleDelete(member.id)}
+                          onSelect={() => handleDelete(member.id)}
                         >
                           <Trash2 className="mr-2 h-4 w-4" /> Delete
                         </DropdownMenuItem>
                         {member.status === 'Expired' && (
-                          <DropdownMenuItem className="cursor-pointer text-primary focus:text-primary" onClick={() => openReminder(member)}>
+                          <DropdownMenuItem className="cursor-pointer text-primary focus:text-primary" onSelect={() => openReminder(member)}>
                             <Sparkles className="mr-2 h-4 w-4" /> AI Reminder
                           </DropdownMenuItem>
                         )}
@@ -208,10 +233,16 @@ export default function MembersPage() {
                       <span className="font-bold">${member.fees}</span>
                     </div>
                     {member.status === 'Expired' ? (
-                      <Button size="sm" variant="outline" className="text-xs h-8 border-primary text-primary hover:bg-primary/10" onClick={() => openReminder(member)}>
-                        <Sparkles className="h-3 w-3 mr-1" />
-                        Remind
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="ghost" className="text-xs h-8 text-destructive hover:bg-destructive/10" onClick={() => handleDelete(member.id)}>
+                          <Trash2 className="h-3 w-3 mr-1" />
+                          Remove
+                        </Button>
+                        <Button size="sm" variant="outline" className="text-xs h-8 border-primary text-primary hover:bg-primary/10" onClick={() => openReminder(member)}>
+                          <Sparkles className="h-3 w-3 mr-1" />
+                          Remind
+                        </Button>
+                      </div>
                     ) : (
                       <div className="text-[10px] text-emerald-500 flex items-center">
                         <AlertCircle className="h-3 w-3 mr-1" />

@@ -1,13 +1,16 @@
+
 "use client"
 
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, UserCheck, UserMinus, DollarSign, Plus } from "lucide-react";
+import { Users, UserCheck, UserMinus, DollarSign, Plus, Trash2, BellRing } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Dashboard() {
+  const { toast } = useToast();
   const [metrics, setMetrics] = useState({
     total: 124,
     active: 98,
@@ -15,7 +18,26 @@ export default function Dashboard() {
     revenue: 4520,
   });
 
-  // Simulated hydration-safe random or state updates would go here
+  const [upcomingExpirations, setUpcomingExpirations] = useState([
+    { id: 1, name: "Alex Johnson", days: 2 },
+    { id: 2, name: "Maria Garcia", days: 4 },
+    { id: 3, name: "Steve Smith", days: 6 },
+  ]);
+
+  const handleRemind = (name: string) => {
+    toast({
+      title: "Reminder Sent",
+      description: `Sent a membership renewal reminder to ${name}.`,
+    });
+  };
+
+  const handleRemove = (id: number, name: string) => {
+    setUpcomingExpirations(prev => prev.filter(item => item.id !== id));
+    toast({
+      title: "Member Removed",
+      description: `${name} has been removed from the upcoming list.`,
+    });
+  };
   
   return (
     <DashboardLayout>
@@ -23,7 +45,7 @@ export default function Dashboard() {
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-bold tracking-tight">Overview</h2>
           <Button asChild className="rounded-full shadow-lg">
-            <Link href="/members?add=true">
+            <Link href="/members">
               <Plus className="mr-2 h-4 w-4" />
               Add Member
             </Link>
@@ -87,9 +109,9 @@ export default function Dashboard() {
                     </div>
                     <div className="flex-1 space-y-1">
                       <p className="text-sm font-medium">New member registered</p>
-                      <p className="text-xs text-muted-foreground">Alex Johnson joined the 12-month plan</p>
+                      <p className="text-xs text-muted-foreground">Member updated their 12-month plan</p>
                     </div>
-                    <div className="text-xs text-muted-foreground">2h ago</div>
+                    <div className="text-xs text-muted-foreground">{i * 2}h ago</div>
                   </div>
                 ))}
               </div>
@@ -101,20 +123,40 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                 {[1, 2, 3].map((i) => (
-                  <div key={i} className="flex items-center justify-between">
+                 {upcomingExpirations.map((item) => (
+                  <div key={item.id} className="flex items-center justify-between border-b border-white/5 pb-3 last:border-0 last:pb-0">
                     <div className="flex items-center space-x-3">
                       <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center font-bold">
-                        {String.fromCharCode(64 + i)}
+                        {item.name.charAt(0)}
                       </div>
                       <div>
-                        <p className="text-sm font-medium">Member {i}</p>
-                        <p className="text-xs text-muted-foreground">Expires in {i * 2} days</p>
+                        <p className="text-sm font-medium">{item.name}</p>
+                        <p className="text-xs text-muted-foreground">Expires in {item.days} days</p>
                       </div>
                     </div>
-                    <Button variant="outline" size="sm" className="text-xs">Remind</Button>
+                    <div className="flex gap-1">
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-primary hover:bg-primary/10"
+                        onClick={() => handleRemind(item.name)}
+                      >
+                        <BellRing className="h-4 w-4" />
+                      </Button>
+                      <Button 
+                        variant="ghost" 
+                        size="icon" 
+                        className="h-8 w-8 text-destructive hover:bg-destructive/10"
+                        onClick={() => handleRemove(item.id, item.name)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
                   </div>
                  ))}
+                 {upcomingExpirations.length === 0 && (
+                   <p className="text-center text-sm text-muted-foreground py-4">No upcoming expirations</p>
+                 )}
               </div>
             </CardContent>
           </Card>
@@ -122,7 +164,7 @@ export default function Dashboard() {
       </div>
 
       <Button size="icon" className="fixed bottom-20 right-6 h-14 w-14 rounded-full shadow-2xl md:hidden z-40">
-        <Link href="/members?add=true">
+        <Link href="/members">
           <Plus className="h-6 w-6" />
         </Link>
       </Button>
