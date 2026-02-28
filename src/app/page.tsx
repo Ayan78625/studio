@@ -3,26 +3,52 @@
 
 import { DashboardLayout } from "@/components/dashboard-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, UserCheck, UserMinus, DollarSign, Plus, Trash2, BellRing } from "lucide-react";
+import { Users, UserCheck, UserMinus, DollarSign, Plus, Trash2, BellRing, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo } from "react";
 import { useToast } from "@/hooks/use-toast";
+import { useFirestore, useCollection, useMemoFirebase, deleteDocumentNonBlocking } from "@/firebase";
+import { collection, doc } from "firebase/firestore";
+import { isAfter, isBefore, startOfToday, isSameMonth, parseISO, addDays } from "date-fns";
 
 export default function Dashboard() {
   const { toast } = useToast();
-  const [metrics, setMetrics] = useState({
-    total: 124,
-    active: 98,
-    expired: 26,
-    revenue: 4520,
-  });
+  const firestore = useFirestore();
 
-  const [upcomingExpirations, setUpcomingExpirations] = useState([
-    { id: 1, name: "Alex Johnson", days: 2 },
-    { id: 2, name: "Maria Garcia", days: 4 },
-    { id: 3, name: "Steve Smith", days: 6 },
-  ]);
+  const membersQuery = useMemoFirebase(() => collection(firestore, 'members'), [firestore]);
+  const { data: members, isLoading } = useCollection(membersQuery);
+
+  const metrics = useMemo(() => {
+    if (!members) return { total: 0, active: 0, expired: 0, revenue: 0, expiringSoon: 0 };
+    
+    const today = startOfToday();
+    const nextWeek = addDays(today, 7);
+
+    const active = members.filter(m => {
+      const endDate = parseISO(m.endDate);
+      return isAfter(endDate, today) || endDate.getTime() === today.getTime();
+    });
+
+    const expired = members.filter(m => isBefore(parseISO(m.endDate), today));
+    
+    const revenue = members
+      .filter(m => isSameMonth(parseISO(m.startDate), today))
+      .reduce((acc, m) => acc + (Number(m.feesAmount) || 0), 0);
+
+    const expiringSoon = members.filter(m => {
+      const endDate = parseISO(m.endDate);
+      return isAfter(endDate, today) && isBefore(endDate, nextWeek);
+    }).length;
+
+    return {
+      total: members.length,
+      active: active.length,
+      expired: expired.length,
+      revenue,
+      expiringSoon
+    };
+  }, [members]);
 
   const handleRemind = (name: string) => {
     toast({
@@ -31,13 +57,24 @@ export default function Dashboard() {
     });
   };
 
-  const handleRemove = (id: number, name: string) => {
-    setUpcomingExpirations(prev => prev.filter(item => item.id !== id));
+  const handleRemove = (id: string, name: string) => {
+    const docRef = doc(firestore, 'members', id);
+    deleteDocumentNonBlocking(docRef);
     toast({
       title: "Member Removed",
-      description: `${name} has been removed from the upcoming list.`,
+      description: `${name} has been removed from the database.`,
     });
   };
+
+  if (isLoading) {
+    return (
+      <DashboardLayout>
+        <div className="flex h-[50vh] items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      </DashboardLayout>
+    );
+  }
   
   return (
     <DashboardLayout>
@@ -60,7 +97,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.total}</div>
-              <p className="text-xs text-muted-foreground">+2 from last month</p>
+              <p className="text-xs text-muted-foreground">Current registered members</p>
             </CardContent>
           </Card>
           <Card className="soft-shadow border-none bg-card/60">
@@ -70,7 +107,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.active}</div>
-              <p className="text-xs text-emerald-500">79% retention rate</p>
+              <p className="text-xs text-emerald-500">Currently active plans</p>
             </CardContent>
           </Card>
           <Card className="soft-shadow border-none bg-card/60">
@@ -80,7 +117,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">{metrics.expired}</div>
-              <p className="text-xs text-muted-foreground">12 expiring this week</p>
+              <p className="text-xs text-muted-foreground">{metrics.expiringSoon} expiring this week</p>
             </CardContent>
           </Card>
           <Card className="soft-shadow border-none bg-card/60">
@@ -90,7 +127,7 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">${metrics.revenue.toLocaleString()}</div>
-              <p className="text-xs text-muted-foreground">+12% from last month</p>
+              <p className="text-xs text-muted-foreground">Collected this month</p>
             </CardContent>
           </Card>
         </div>
@@ -102,36 +139,47 @@ export default function Dashboard() {
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                {[1, 2, 3, 4].map((i) => (
-                  <div key={i} className="flex items-center space-x-4">
+                {members && members.slice(0, 5).map((member) => (
+                  <div key={member.id} className="flex items-center space-x-4">
                     <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center">
                       <UserCheck className="h-4 w-4 text-primary" />
                     </div>
                     <div className="flex-1 space-y-1">
-                      <p className="text-sm font-medium">New member registered</p>
-                      <p className="text-xs text-muted-foreground">Member updated their 12-month plan</p>
+                      <p className="text-sm font-medium">{member.fullName}</p>
+                      <p className="text-xs text-muted-foreground">Registered on {member.startDate.split('T')[0]}</p>
                     </div>
-                    <div className="text-xs text-muted-foreground">{i * 2}h ago</div>
                   </div>
                 ))}
+                {(!members || members.length === 0) && (
+                  <p className="text-center text-sm text-muted-foreground py-4">No recent activity</p>
+                )}
               </div>
             </CardContent>
           </Card>
           <Card className="col-span-3 soft-shadow border-none bg-card/60">
             <CardHeader>
-              <CardTitle>Upcoming Expirations</CardTitle>
+              <CardTitle>Status Overview</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-4">
-                 {upcomingExpirations.map((item) => (
+                 {members && members.length === 0 && (
+                   <div className="text-center py-8">
+                     <Users className="h-12 w-12 text-muted-foreground/20 mx-auto mb-3" />
+                     <p className="text-sm text-muted-foreground font-medium">No members added yet</p>
+                     <Button asChild variant="link" className="text-primary mt-2">
+                       <Link href="/members">Add your first member</Link>
+                     </Button>
+                   </div>
+                 )}
+                 {members && members.slice(0, 3).map((item) => (
                   <div key={item.id} className="flex items-center justify-between border-b border-white/5 pb-3 last:border-0 last:pb-0">
                     <div className="flex items-center space-x-3">
                       <div className="h-10 w-10 rounded-full bg-secondary flex items-center justify-center font-bold">
-                        {item.name.charAt(0)}
+                        {item.fullName.charAt(0)}
                       </div>
                       <div>
-                        <p className="text-sm font-medium">{item.name}</p>
-                        <p className="text-xs text-muted-foreground">Expires in {item.days} days</p>
+                        <p className="text-sm font-medium">{item.fullName}</p>
+                        <p className="text-xs text-muted-foreground">{item.status}</p>
                       </div>
                     </div>
                     <div className="flex gap-1">
@@ -139,7 +187,7 @@ export default function Dashboard() {
                         variant="ghost" 
                         size="icon" 
                         className="h-8 w-8 text-primary hover:bg-primary/10"
-                        onClick={() => handleRemind(item.name)}
+                        onClick={() => handleRemind(item.fullName)}
                       >
                         <BellRing className="h-4 w-4" />
                       </Button>
@@ -147,27 +195,18 @@ export default function Dashboard() {
                         variant="ghost" 
                         size="icon" 
                         className="h-8 w-8 text-destructive hover:bg-destructive/10"
-                        onClick={() => handleRemove(item.id, item.name)}
+                        onClick={() => handleRemove(item.id, item.fullName)}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
                     </div>
                   </div>
                  ))}
-                 {upcomingExpirations.length === 0 && (
-                   <p className="text-center text-sm text-muted-foreground py-4">No upcoming expirations</p>
-                 )}
               </div>
             </CardContent>
           </Card>
         </div>
       </div>
-
-      <Button size="icon" className="fixed bottom-20 right-6 h-14 w-14 rounded-full shadow-2xl md:hidden z-40">
-        <Link href="/members">
-          <Plus className="h-6 w-6" />
-        </Link>
-      </Button>
     </DashboardLayout>
   );
 }
