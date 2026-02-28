@@ -1,0 +1,161 @@
+{
+  "entities": {
+    "Member": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Member",
+      "type": "object",
+      "description": "Represents a gym member with their personal details and membership information.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Member entity."
+        },
+        "fullName": {
+          "type": "string",
+          "description": "The full name of the member."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "The contact phone number of the member."
+        },
+        "membershipPlanId": {
+          "type": "string",
+          "description": "Reference to MembershipPlan. (Relationship: MembershipPlan 1:N Member)"
+        },
+        "feesAmount": {
+          "type": "number",
+          "description": "The amount paid by the member for their current membership."
+        },
+        "startDate": {
+          "type": "string",
+          "description": "The date when the membership started.",
+          "format": "date-time"
+        },
+        "endDate": {
+          "type": "string",
+          "description": "The date when the membership is set to expire.",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "description": "The current status of the membership (e.g., 'Active', 'Expired')."
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the member record was created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the member record was last updated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "fullName",
+        "phoneNumber",
+        "membershipPlanId",
+        "feesAmount",
+        "startDate",
+        "endDate",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MembershipPlan": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "MembershipPlan",
+      "type": "object",
+      "description": "Defines the different types of membership plans available at the gym.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the MembershipPlan entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The name of the membership plan (e.g., '1 Month', '3 Months', 'Annual')."
+        },
+        "durationMonths": {
+          "type": "number",
+          "description": "The duration of the plan in months (e.g., 1, 3, 6, 12)."
+        },
+        "basePrice": {
+          "type": "number",
+          "description": "The standard price for this membership plan."
+        },
+        "description": {
+          "type": "string",
+          "description": "A brief description or benefits of the membership plan."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "durationMonths",
+        "basePrice"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/roles_admin/{adminId}",
+        "definition": {
+          "entityName": "AdminRole",
+          "schema": {
+            "$ref": "#/backend/entities/AdminRole"
+          },
+          "description": "Stores a minimal document for each user who has administrator privileges. The document ID (`adminId`) corresponds to the user's Firebase UID. The existence of a document for `request.auth.uid` in this collection grants admin access to the entire application data. This is crucial for Authorization Independence as it allows direct `request.auth.uid` checks without `get()` calls on other collections.",
+          "params": [
+            {
+              "name": "adminId",
+              "description": "The unique Firebase User ID (UID) of the administrator."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/membership_plans/{membershipPlanId}",
+        "definition": {
+          "entityName": "MembershipPlan",
+          "schema": {
+            "$ref": "#/backend/entities/MembershipPlan"
+          },
+          "description": "Stores all defined membership plans for the gym. Accessible only by administrators. This collection's uniform security posture (admin-only) supports QAPs by allowing secure `list` operations without requiring client-side filtering or complex rule logic. Authorization is independent, relying solely on the `/roles_admin` collection.",
+          "params": [
+            {
+              "name": "membershipPlanId",
+              "description": "The unique identifier for a specific membership plan."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/members/{memberId}",
+        "definition": {
+          "entityName": "Member",
+          "schema": {
+            "$ref": "#/backend/entities/Member"
+          },
+          "description": "Stores all gym member records. Accessible only by administrators. This collection's uniform security posture (admin-only) supports QAPs by allowing secure `list` operations without requiring client-side filtering or complex rule logic. Authorization is independent, relying solely on the `/roles_admin` collection.",
+          "params": [
+            {
+              "name": "memberId",
+              "description": "The unique identifier for a specific gym member."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore structure for the 'StrideAdmin' Gym Membership Management Web App prioritizes security, scalability, and debuggability following the core design principles. Given that this is an admin-only application, the primary authorization model revolves around identifying authenticated administrators.\n\n**Authorization Independence (CRITICAL):** Authorization independence is achieved by establishing a dedicated top-level collection, `/roles_admin/{adminId}`. This collection explicitly stores which `uid`s correspond to administrators. Crucially, the authorization for accessing all gym-related data (members and membership plans) depends *solely* on whether `request.auth.uid` exists within this `/roles_admin` collection. This design eliminates the need for any `get()` calls in security rules to check parent documents or cross-collection data for authorization. For instance, to access a member record, the rule simply checks if the requesting user is an admin, without needing to retrieve any data from the member document itself or its related plan. This ensures atomic operations and simplifies rule debugging.\n\n**QAPs (Rules are not Filters):** This structure inherently supports Querying All Possible (QAPs) by applying the **Structural Segregation** mandate. The `/membership_plans` and `/members` collections are designed with a homogeneous security posture: *all documents* within these collections are accessible only by authenticated administrators. There's no mixing of public/private data, drafts, or different user access levels within these collections. Consequently, when an administrator performs a `list` operation on `/members` or `/membership_plans`, the security rules can grant full read access to all documents if the user is an admin. This means rules do not need to filter out unauthorized documents, preventing common security pitfalls and improving query performance. For example, an admin can securely retrieve all members or all plans without the database needing to internally filter results based on complex conditions, as all returned documents will already satisfy the admin access criteria."
+  }
+}

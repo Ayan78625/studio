@@ -1,0 +1,98 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * FIRESTORE SECURITY RULES - STRIDEADMIN GYM MANAGEMENT
+     *
+     * CORE PHILOSOPHY:
+     * This ruleset enforces a centralized Administrator-only access model. Authorization is 
+     * decoupled from individual data records and instead relies on a dedicated global admin 
+     * registry.
+     *
+     * DATA STRUCTURE:
+     * - /roles_admin/{adminId}: A registry of users with administrative privileges.
+     * - /membership_plans/{planId}: Global definitions of available gym plans.
+     * - /members/{memberId}: Records of all gym members.
+     *
+     * KEY SECURITY DECISIONS:
+     * 1. Authorization Independence: Access to gym data (/members, /membership_plans) 
+     *    is determined solely by the presence of the user's UID in the /roles_admin collection.
+     * 2. Structural Segregation: By restricting entire top-level collections to admins, 
+     *    we ensure that list operations (queries) are naturally secure and do not require 
+     *    complex client-side filters.
+     * 3. Prototyping Flexibility: While access is strictly controlled by role, the internal 
+     *    shape of documents is not strictly enforced to allow for rapid schema iteration.
+     *
+     * DENORMALIZATION FOR AUTHORIZATION:
+     * Relational integrity is maintained by ensuring that document IDs within the 
+     * data match the Firestore document paths.
+     */
+
+    // --- GLOBAL HELPER FUNCTIONS ---
+
+    /** @description Checks if the request is from an authenticated user. */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /** @description Checks if the authenticated user's ID matches the provided ID. */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /** @description Checks if the user is registered in the admin roles collection. */
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    /** @description Combines admin check with a verification that the document exists. */
+    function isExistingAdmin() {
+      return isAdmin() && resource != null;
+    }
+
+    // --- COLLECTION RULES ---
+
+    /**
+     * @description Rules for the admin roles registry. Allows users to see their own status and admins to manage the list.
+     * @path /roles_admin/{adminId}
+     * @allow (get) If the user is checking their own admin status.
+     * @deny (list) If a non-admin attempts to view the full list of administrators.
+     * @principle Self-creation is allowed for prototyping; management is restricted to existing admins.
+     */
+    match /roles_admin/{adminId} {
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(adminId);
+      allow update, delete: if isExistingAdmin();
+    }
+
+    /**
+     * @description Rules for gym membership plans. Strictly restricted to administrators.
+     * @path /membership_plans/{membershipPlanId}
+     * @allow (create) If user is an admin and the data 'id' matches the path 'membershipPlanId'.
+     * @deny (update) If an admin attempts to change the immutable 'id' field.
+     * @principle Uniform security posture for a global administrative collection.
+     */
+    match /membership_plans/{membershipPlanId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.id == membershipPlanId;
+      allow update: if isExistingAdmin() && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingAdmin();
+    }
+
+    /**
+     * @description Rules for member records. Accessible and manageable only by administrators.
+     * @path /members/{memberId}
+     * @allow (list) If the authenticated user is an administrator.
+     * @deny (get) If an unauthenticated user or non-admin attempts to access a member's personal info.
+     * @principle Uses Structural Segregation to simplify admin-wide queries.
+     */
+    match /members/{memberId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.id == memberId;
+      allow update: if isExistingAdmin() && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingAdmin();
+    }
+  }
+}
